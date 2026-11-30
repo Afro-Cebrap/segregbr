@@ -74,7 +74,9 @@ rsconnect/
 #  Dados — NUNCA versionar (vão para o data lake / GCS)
 # =====================================================================
 # Espelho local do data lake e diretório legado de saídas
-data/
+data/*
+!data/metadata/
+!data/metadata/**
 outputs/
 
 # Artefatos de dados em QUALQUER lugar (ex.: sandbox/qgis/).

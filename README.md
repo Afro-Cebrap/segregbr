@@ -4,32 +4,36 @@ Data processing pipeline for the **"Mapa da Segregação"** dashboard.
 
 ## Overview
 
-This project implements a sequential pipeline to estimate racial segregation indices across Brazilian territories using 2010 Census data. The final output is a set of optimized Parquet files that power the interactive visualization dashboard.
+This project implements a sequential pipeline to estimate racial segregation indices across Brazilian territories using 2010 and 2022 Census data. The final output is a set of optimized Parquet files that power the interactive visualization dashboard.
+
+Census tract data comes from IBGE through [censobr](https://github.com/ipeaGIT/censobr), and geographies come from [geobr](https://github.com/ipeaGIT/geobr).
+
+Indices are calculated for census tracts, municipalities and metropolitan areas (RMs):
+
+- Multigroup dissimilarity (D) and information theory index (H), using five groups: branca, preta, parda, amarela and indigena.
+- Exposure and isolation, with preta and parda combined (`pp`), plus amarela and indigena in relation to branca.
+
+Column definitions are available in the [data dictionary](data/metadata/data_dictionary.md).
 
 ## Project Structure
 
 ```text
-src/                    # Source code for pipelines and business logic
-├── utils/              # Helper functions (GCS connections, segregation formulas)
-├── 01_geo_br.R         # Geo data prep (geobr) -> data/2_silver (transformed)
-├── 02_population.R     # Census pull (censobr) -> data/1_bronze (raw)
-└── 03_mvp_...          # Matrix calculation of segregation indices -> data/3_gold
-sandbox/                # Drafts, local validations, and QGIS tests (never sourced by src/)
-services/               # Delivery layer / data products
-├── app_shiny/          # Interactive R/Shiny panel
-├── api/                # External data endpoints (Plumber/FastAPI)
-└── plataform/          # Front-ends / landing pages
-reports/                # Methodological notes, dynamic reports, and articles (Quarto/Rmd)
-config/                 # Environment parameters, variables, and schemas (no credentials)
-tests/                  # Automated unit tests (testthat)
-data/                   # Local mirror of the medallion data lake (contents git-ignored)
-├── 1_bronze/           # Raw cache of census and original vector data
-├── 2_silver/           # Cleaned/integrated data (e.g. geo_br)
-├── 3_gold/             # Consolidated final indices and aggregates
-└── metadata/           # Data dictionary + datapackage.json (VERSIONED)
-makefile                # Declarative orchestrator for infrastructure and execution
-README.md               # Setup instructions and ecosystem overview
-LICENSE.md              # MIT License
+src/                             # Source code for pipelines and business logic
+├── main.R                       # Entry point: runs the whole pipeline
+├── 01_geo_br.R                  # Geo data prep (geobr) -> data/2_silver (transformed)
+├── 02_population.R              # Census pull (censobr) -> data/1_bronze (raw)
+├── 03_segregation_indices.R     # Segregation indices -> data/3_gold
+└── utils/                       # Constants, setup, logging and index formulas
+sandbox/                         # Drafts and exploratory scripts (not used by the pipeline)
+reports/                         # Reserved for reports
+config/                          # Scripts and knowledge base for the repository's review bot
+tests/                           # testthat tests
+data/
+├── 1_bronze/                    # Raw cache of census and original vector data
+├── 2_silver/                    # Cleaned/integrated data (e.g. geo_br)
+├── 3_gold/                      # Consolidated final indices and aggregates
+└── metadata/                    # Data dictionary
+makefile                         # Declarative orchestrator for infrastructure and execution
 ```
 
 > **Medallion tiering.** Raw `read_*()` pulls land in `1_bronze`; transformed/joined
@@ -38,6 +42,8 @@ LICENSE.md              # MIT License
 
 ## Setup & Execution
 
+Run all commands from the repository root. The R and package versions are recorded in `renv.lock` (R 4.5.0). An internet connection is needed to download the data.
+
 ### 1. Environment Setup
 The project uses `renv` for dependency management.
 ```r
@@ -45,15 +51,33 @@ source("src/utils/setup.R")
 ```
 
 ### 2. Pipeline Execution
-Execute the scripts in `src/` in numerical order:
-1. `src/01_geo_br.R`: Prepare geographic data.
-2. `src/02_population.R`: Process population data.
-3. `src/03_mvp_segregation_indices.R`: Calculate segregation indices.
+```r
+source("src/main.R")
+```
+runs the scripts in order for each year in `CENSUS_YEARS` (`src/utils/constants.R`).
 
-Alternatively, if you have `make` installed:
+With `make`:
 ```bash
+make setup
 make all
 ```
+### 3. Outputs
+
+| File | Content |
+|---|---|
+| `data/1_bronze/census_tracts_br_<year>.parquet` | Census tract data as returned by censobr |
+| `data/2_silver/geo_br_<year>.parquet` | Census tract, municipality and RM geographies |
+| `data/3_gold/sf_segregation_indices_<year>.parquet` | Indices and population for one year |
+| `data/3_gold/sf_segregation_indices_all_years.parquet` | Both years combined |
+
+> **Before using the data:** census tracts in a metropolitan area have two rows (`unit_type` = `muni` and `metro`). Filter by `unit_type` before adding population counts.
+
+### 4. Tests
+Install `testthat` first with `renv::install("testthat")`.
+```bash
+make test
+```
+Tests that need pipeline outputs are skipped when the files do not exist.
 
 ## License
 

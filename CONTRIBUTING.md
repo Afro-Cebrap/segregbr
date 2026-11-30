@@ -10,6 +10,8 @@ Thank you for considering contributing to this research project!
     - Fork the repository.
     - Create a new branch for your feature or fix.
     - Ensure you use `renv` to maintain dependencies.
+    - Run the tests (`make test`) and check the summary.
+    - If output columns change, update `data/metadata/data_dictionary.md`.
     - Submit a pull request.
 
 ## Project Standards
