@@ -26,7 +26,6 @@ src/                             # Source code for pipelines and business logic
 └── utils/                       # Constants, setup, logging and index formulas
 sandbox/                         # Drafts and exploratory scripts (not used by the pipeline)
 reports/                         # Reserved for reports
-config/                          # Scripts and knowledge base for the repository's review bot
 tests/                           # testthat tests
 data/
 ├── 1_bronze/                    # Raw cache of census and original vector data
@@ -35,6 +34,11 @@ data/
 └── metadata/                    # Data dictionary
 makefile                         # Declarative orchestrator for infrastructure and execution
 ```
+
+> **Code review.** Pull requests are reviewed by the Gui do Bosque bot, which lives in
+> [Afro-Cebrap/gui-do-bosque](https://github.com/Afro-Cebrap/gui-do-bosque). Request the
+> `gui-do-bosque` team as reviewer; this repo only holds the caller workflow
+> (`.github/workflows/gui_do_bosque.yml`) and the `GEMINI_API_KEY` secret.
 
 > **Medallion tiering.** Raw `read_*()` pulls land in `1_bronze`; transformed/joined
 > products in `2_silver`; consumption-ready indices in `3_gold`. Tier *contents* are
