@@ -4,7 +4,7 @@ import subprocess
 from google import genai
 
 # --- Configuração do modelo (Vertex AI) ---
-VERTEX_PROJECT  = os.environ.get("GOOGLE_CLOUD_PROJECT", "mapa-da-segregacao")
+VERTEX_PROJECT  = os.environ.get("GOOGLE_CLOUD_PROJECT", "gui-do-bosque")
 VERTEX_LOCATION = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")   # 3.1 Pro Preview SÓ existe em 'global'
 GEMINI_MODEL    = os.environ.get("GEMINI_MODEL", "gemini-3.1-pro-preview")
 
@@ -116,7 +116,11 @@ if __name__ == "__main__":
     local_code = read_local_code(changed_files)
     pr_context = f"Title: {PR_TITLE}\n\nDescription:\n{PR_BODY}".strip()
 
-    if guidelines and local_code:
+    if guidelines and not local_code and BASE_SHA and HEAD_SHA:
+        with open("review_output.md", "w", encoding="utf-8") as f:
+            f.write("🌳 **Gui do Bosque:** este PR não altera arquivos `.R`, então não há código para revisar.\n")
+        print("ℹ️ Nenhum .R alterado; aviso gravado em review_output.md.")
+    elif guidelines and local_code:
         # Chamada otimizada: consome ~95% menos tokens e roda em segundos
         review_output = call_gemini_persona(guidelines, local_code, pr_context)
         with open("review_output.md", "w", encoding="utf-8") as f:
@@ -124,3 +128,4 @@ if __name__ == "__main__":
         print("✅ Revisão do Gui do Bosque concluída e salva em review_output.md!")
     else:
         print("❌ Execução interrompida por falta de base de conhecimento ou de código alterado.")
+        raise SystemExit(1)

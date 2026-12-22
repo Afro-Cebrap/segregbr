@@ -2,8 +2,9 @@ name: Build Gui do Bosque Knowledge Base 🌳📚
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 6 * * 1'   # toda segunda, 06:00 UTC
+  # Agendamento pausado.
+  # schedule:
+  #   - cron: '0 6 * * 1'   # toda segunda, 06:00 UTC
 
 # Least-privilege: checkout, commit e abertura de PR usam o token do GitHub App
 # (steps.app-token), cujas permissões ficam no nível do App. O GITHUB_TOKEN só
@@ -48,15 +49,15 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: 'projects/620861699805/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
-          service_account: 'gui-do-bosque@mapa-da-segregacao.iam.gserviceaccount.com'
+          workload_identity_provider: 'projects/624337272246/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
+          service_account: 'gui-do-bosque@gui-do-bosque.iam.gserviceaccount.com'
 
       - name: Build knowledge base
         env:
-          GOOGLE_CLOUD_PROJECT: 'mapa-da-segregacao'
+          GOOGLE_CLOUD_PROJECT: 'gui-do-bosque'
           GOOGLE_CLOUD_LOCATION: 'global'
           GEMINI_MODEL: 'gemini-3.1-pro-preview'
-          KB_BUCKET: 'gui-do-bosque-kb'
+          KB_BUCKET: 'gui-do-bosque-biblioteca'
         run: |
           python config/build_knowledge_base.py
 

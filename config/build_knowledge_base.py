@@ -14,7 +14,7 @@ CACHE_PATH = "config/guidelines_cache.md"
 LIBRARY_BLOB = "biblioteca_raw.md"
 
 # --- Configuração do modelo (Vertex AI) ---
-VERTEX_PROJECT  = os.environ.get("GOOGLE_CLOUD_PROJECT", "mapa-da-segregacao")
+VERTEX_PROJECT  = os.environ.get("GOOGLE_CLOUD_PROJECT", "gui-do-bosque")
 VERTEX_LOCATION = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")
 GEMINI_MODEL    = os.environ.get("GEMINI_MODEL", "gemini-3.1-pro-preview")
 

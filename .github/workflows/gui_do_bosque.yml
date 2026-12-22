@@ -4,7 +4,7 @@ on:
   workflow_dispatch:  # Permite clicar em "Run workflow" manualmente
   pull_request:
     types: [opened, synchronize, review_requested]
-    branches: [ feature/teste-avatar-gui, main, master ]
+    branches: [ main, master ]
 
 # Least-privilege: o comentário no PR é postado com o token do GitHub App
 # (não com o GITHUB_TOKEN), então o GITHUB_TOKEN só precisa de leitura + OIDC.
@@ -22,6 +22,7 @@ concurrency:
 jobs:
   review:
     if: |
+      github.event_name == 'workflow_dispatch' ||
       github.event.requested_team.slug == 'gui-do-bosque' ||
       contains(github.event.pull_request.requested_teams.*.slug, 'gui-do-bosque')
 
@@ -47,12 +48,12 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: 'projects/620861699805/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
-          service_account: 'gui-do-bosque@mapa-da-segregacao.iam.gserviceaccount.com'
+          workload_identity_provider: 'projects/624337272246/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
+          service_account: 'gui-do-bosque@gui-do-bosque.iam.gserviceaccount.com'
 
       - name: Run Gui do Bosque Reviewer
         env:
-          GOOGLE_CLOUD_PROJECT: 'mapa-da-segregacao'
+          GOOGLE_CLOUD_PROJECT: 'gui-do-bosque'
           GOOGLE_CLOUD_LOCATION: 'global'
           GEMINI_MODEL: 'gemini-3.1-pro-preview'
           PR_TITLE: ${{ github.event.pull_request.title }}
