@@ -72,12 +72,12 @@ jobs:
           private-key: ${{ secrets.GUI_BOT_PRIVATE_KEY }}
 
       - name: Post Comment on PR
-        if: hashFiles('review_output.md') != ''
+        if: github.event_name == 'pull_request' && hashFiles('review_output.md') != ''
         uses: mshick/add-pr-comment@v2
         with:
           repo-token: ${{ steps.generate-token.outputs.token }}
           message-path: review_output.md
 
       - name: Print Review to Logs
-        if: hashFiles('review_output.md') != ''
+        if: always() && hashFiles('review_output.md') != ''
         run: cat review_output.md
