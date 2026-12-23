@@ -101,3 +101,5 @@ outputs/
 # !data/metadata/**
 # ---------------------------------------------------------------------
 config/__pycache__/
+outputs/
+reports/*.html
