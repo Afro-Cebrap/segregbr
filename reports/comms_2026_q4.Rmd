@@ -1,0 +1,355 @@
+---
+title: "Panorama da Segregação no Censo 2022 — respostas à imprensa"
+subtitle: "Números, tabelas e figuras enviados aos jornalistas (novembro e dezembro de 2026)"
+author: "Mapa da Segregação · Afro-Cebrap"
+date: "`r format(Sys.Date(), '%d/%m/%Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    df_print: kable
+params:
+  data_dir: "data/3_gold"
+  gold_file: "sf_segregation_indices_all_years.parquet"
+---
+
+```{r setup, include = FALSE}
+# Setup ------------------------------------------------------------------------
+
+# Report chunks show results only; set echo = TRUE to show the code as well.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      out.width = "100%", fig.align = "center")
+
+library(here)
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(forcats)
+library(stringr)
+library(ggplot2)
+library(scales)
+library(sf)
+library(ggtext)
+library(patchwork)
+library(readr)
+library(ggrepel)
+
+# All functions live in src/utils/utils_panorama.R.
+source(here("src", "utils", "utils_panorama.R"))
+
+# Press outputs have their own folder (outputs/comms/<demand>). Every input
+# (municipal and metro "Total" rows, and tract rows) comes from the segregbr gold
+# table; folder and file can be changed when knitting, e.g.
+# rmarkdown::render("reports/comms.Rmd", params = list(gold_file = "sf_segregation_indices_2022.parquet"))
+options(mds.config = list(out_dir = here("outputs", "comms"),
+                          data_dir = here(params$data_dir),
+                          gold_file = params$gold_file))
+apply_visual_identity()
+
+# IBGE codes used below.
+CODE <- c(rio = "3304557", vitoria = "3205309", boa_vista = "1400100", nova_lima = "3144805",
+          americana = "3501608", sbo = "3545803", nova_odessa = "3533403",
+          sumare = "3552403", hortolandia = "3519071")
+```
+
+```{r data}
+# Data -------------------------------------------------------------------------
+
+## Municipal and metro indicators (same as panorama_01.Rmd)
+pd <- build_panorama_data()
+
+## Tracts (segregbr gold, municipal unit, 2022). Geometry is not read here.
+tracts <- read_tracts()
+
+# Capitals (bairros; São Paulo districts; Brasília RAs; Goiânia UTPs) and the
+# Rio de Janeiro metro (bairros, with the metro composition as second reference).
+tr_cap    <- prepare_tracts(tracts, codes = capital_codes())
+tr_rm_rio <- prepare_tracts(tracts, metro = "RM Rio de Janeiro", metro_ref = TRUE)
+
+areas_cap    <- aggregate_areas(tr_cap)
+areas_rm_rio <- aggregate_areas(tr_rm_rio)
+
+nat <- pd$national
+```
+
+# Como usar este relatório
+
+Cada seção corresponde a uma demanda de imprensa. Ela traz a mensagem principal enviada ao jornalista, as tabelas e as figuras. Os arquivos ficam em `outputs/comms/<demanda>/`: um .xlsx com todas as tabelas da demanda e as figuras em PNG e SVG.
+
+**Linguagem combinada para a imprensa:**
+
+- A segregação é uma propriedade da **cidade**. Um bairro é "mais branco (ou mais negro) que a média da cidade", um "enclave", uma "ilha" ou um "reduto branco", ou o lugar "onde a segregação fica mais visível". Nunca "o bairro mais segregado".
+- Dizer "têm vizinhos do outro grupo" ou "dividem a vizinhança", e não "convivem".
+- "Separação racial entre bairros" serve para as capitais. Evitar "divisão racial" e "integração".
+- Os bairros são ordenados pela diferença, em pontos, entre a proporção de brancos (ou de negros) no bairro e na cidade, considerando só bairros com 5 mil moradores ou mais (em Vitória, 2 mil). A contribuição do bairro para o D ou o V não é usada, porque cresce com o tamanho do bairro.
+
+# Brasil: os "21 pontos" (CartaCapital, CBN)
+
+```{r br}
+dir_br <- comms_dir("brasil_21_pontos")
+br_tables <- list(
+  `Brasil` = nat |> transmute(pct_negros, negro_viz_negros_100 = 100 * iso_pp,
+                              branco_viz_negros_100 = 100 * exp_br_pp, V, pontos = 100 * V),
+  `Decomposição do V` = table_v_decomposition(pd),
+  `Embaralhamento` = v_counterfactuals(pd),
+  `Florianópolis x Salvador` = bind_rows(place_profile(pd, "Florianópolis", "SC"),
+                                         place_profile(pd, "Salvador", "BA"))
+)
+save_tables_xlsx(br_tables, "brasil_21_pontos", out_dir = dir_br)
+```
+
+**Mensagem.** No Brasil, `r pct_br(nat$pct_negros)` da população é negra. A cada 100 vizinhos, a pessoa negra típica tem `r fmt_per100(nat$iso_pp)` vizinhos negros, e a pessoa branca típica, `r fmt_per100(nat$exp_br_pp)`. A distância entre as duas vizinhanças é de `r fmt_per100(nat$V)` pontos (V = `r num_br(nat$V, 2)`). Cerca de três quartos dessa distância vêm de onde cada grupo mora no país: regiões, estados e municípios. O quarto restante vem de dentro dos municípios. Se as pessoas fossem embaralhadas ao acaso dentro de cada município, ainda sobrariam `r num_br(100 * pd$v_muni, 1)` pontos. Exemplo didático: Florianópolis, com 23% de negros, e Salvador, com 83%.
+
+```{r br-figs}
+knitr::include_graphics(save_panorama_fig(pd, "02_br_vizinhanca", out_dir = dir_br))
+knitr::include_graphics(save_panorama_fig(pd, "03_br_decomposicao_V", out_dir = dir_br))
+```
+
+```{r br-tabs}
+kable_mds(br_tables$`Decomposição do V`, "Decomposição do V nacional por escala")
+v_counterfactuals(pd) |>
+  mutate(V = fmt_index(V), pontos = num_br(pontos, 1)) |>
+  rename(`Cenário` = cenario, `Pontos` = pontos) |>
+  kable_mds("O que sobra do V quando as pessoas são embaralhadas, e a parte de dentro dos municípios")
+```
+
+# Ranking dos estados
+
+```{r uf}
+dir_uf <- comms_dir("ranking_estados")
+uf <- states_indicators(pd)
+save_table(table_states_V(pd), "tabela_estados_V", out_dir = dir_uf, xlsx = TRUE)
+mg <- filter(uf, abbrev_state == "MG")
+```
+
+**Mensagem.** Minas Gerais tem o maior V entre os estados (`r fmt_index(mg$V)`), e mais da metade dele (`r fmt_index(mg$V_between_munis)`) vem da diferença entre os municípios: um Sul de Minas e um Triângulo mais brancos, um Norte e um Jequitinhonha mais negros. No Rio de Janeiro, em São Paulo e no Distrito Federal, a maior parte do V vem de dentro das cidades. Os valores mais baixos estão no Amapá, em Roraima e no Acre, onde quase todos têm vizinhanças parecidas porque a população é majoritariamente negra em toda parte. V baixo não significa "integração".
+
+```{r uf-fig}
+knitr::include_graphics(save_fig(fig_states_V(pd), "estados_V", 8, 7, out_dir = dir_uf))
+kable_mds(table_states_V(pd), "Os 26 estados e o Distrito Federal pela Razão de Variância (V)")
+```
+
+# G1: capitais e seus bairros
+
+```{r g1}
+dir_g1 <- comms_dir("g1_capitais_bairros")
+g1 <- list(
+  `Capitais` = table_capitals_neighbours(pd),
+  `Bairro mais branco por capital` = table_area_extremes(areas_cap, "branca", one_per_city = TRUE),
+  `Bairro mais negro por capital` = table_area_extremes(areas_cap, "negra", one_per_city = TRUE),
+  `Top 10 mais brancos` = table_area_extremes(areas_cap, "branca", n = 10),
+  `Top 10 mais negros` = table_area_extremes(areas_cap, "negra", n = 10),
+  `Cobertura` = area_coverage(tr_cap)
+)
+save_tables_xlsx(g1, "g1_capitais_bairros", out_dir = dir_g1)
+```
+
+**Mensagem.** Vitória é a capital com a maior separação racial entre bairros (D = 0,356), seguida de Porto Alegre e São Paulo. As sete capitais mais segregadas estão no Sul e no Sudeste. Em todas as capitais há bairros muito mais brancos que a cidade: Horto Florestal em Salvador, Belvedere em Belo Horizonte, Lagoa no Rio, Lago Sul em Brasília.
+
+**Notas enviadas com as tabelas:**
+
+- Rio Branco, Palmas e São Luís não têm divisão intraurbana no Censo.
+- São Paulo usa distritos; Brasília, Regiões Administrativas; Goiânia, UTPs.
+- Seis capitais têm cobertura parcial: Porto Velho (38% da população sem bairro), Cuiabá (20%), Teresina (9%), Boa Vista (7%), Macapá (6%) e Florianópolis (3%).
+
+```{r g1-cap}
+knitr::include_graphics(save_panorama_fig(pd, "14_cap_ranking_D", out_dir = dir_g1))
+kable_mds(g1$Capitais, "Capitais: vizinhos negros a cada 100, para a pessoa negra e a branca típicas")
+```
+
+```{r g1-bairros}
+knitr::include_graphics(save_fig(
+  fig_area_extremes(area_extremes(areas_cap, "branca", n = 10), "branca",
+                    title = "Os bairros mais brancos em relação à própria cidade",
+                    subtitle = "Os 10 bairros das capitais (5 mil moradores ou mais) com maior diferença entre a proporção de brancos no bairro e na cidade."),
+  "bairros_top10_brancos", 9, 5.2, out_dir = dir_g1))
+knitr::include_graphics(save_fig(
+  fig_area_extremes(area_extremes(areas_cap, "negra", n = 10), "negra",
+                    title = "Os bairros mais negros em relação à própria cidade",
+                    subtitle = "Os 10 bairros das capitais (5 mil moradores ou mais) com maior diferença entre a proporção de negros no bairro e na cidade."),
+  "bairros_top10_negros", 9, 5.2, out_dir = dir_g1))
+kable_mds(g1$`Bairro mais branco por capital`, "O bairro mais branco de cada capital, em relação à própria cidade")
+kable_mds(g1$`Bairro mais negro por capital`, "O bairro mais negro de cada capital, em relação à própria cidade")
+kable_mds(g1$`Top 10 mais brancos`, "Os 10 bairros mais brancos em relação à própria cidade (a capital pode se repetir)")
+kable_mds(g1$`Top 10 mais negros`, "Os 10 bairros mais negros em relação à própria cidade (a capital pode se repetir)")
+```
+
+# O Globo: Grande Rio
+
+```{r globo}
+dir_globo <- comms_dir("oglobo_grande_rio")
+rio <- metro_profile(pd, "RM Rio de Janeiro")
+areas_rio <- filter(areas_rm_rio, code_muni == CODE[["rio"]])
+globo <- list(
+  `RM Rio - perfil` = rio,
+  `Municípios da RM` = table_metro_members(pd, "RM Rio de Janeiro"),
+  `Tabela 1 brancos vs RM` = table_area_extremes(areas_rm_rio, "branca", ref = "metro", place_label = "Município"),
+  `Tabela 2 negros vs RM` = table_area_extremes(areas_rm_rio, "negra", ref = "metro", place_label = "Município"),
+  `Tabela 3 brancos Rio` = table_area_extremes(areas_rio, "branca", place_label = "Município"),
+  `Tabela 4 negros Rio` = table_area_extremes(areas_rio, "negra", place_label = "Município"),
+  `Vila Isabel` = area_internal_contrast(tr_rm_rio, CODE[["rio"]], "Vila Isabel"),
+  `Cobertura` = area_coverage(tr_rm_rio)
+)
+save_tables_xlsx(globo, "oglobo_grande_rio", out_dir = dir_globo)
+```
+
+**Mensagem.** O Grande Rio é a `r rio$rank_V`ª região metropolitana, entre `r rio$n_rms`, onde as vizinhanças de brancos e negros mais se distanciam (V = `r fmt_index(rio$V)`), embora seja só a `r rio$rank_D`ª pelo índice de Dissimilaridade (D). `r pct_br(1 - rio$pct_V_entre)` do V vêm de dentro dos municípios, e `r pct_br(rio$pct_V_entre)`, das diferenças entre eles (a Baixada é mais negra que a capital e que Niterói). Niterói tem o 3º maior V entre as 319 cidades com 100 mil habitantes ou mais.
+
+Os dois índices respondem a perguntas diferentes:
+
+- o **D** mede quão desigual é a distribuição dos grupos entre os setores;
+- o **V** mede quão diferente é a vizinhança típica de cada grupo, e por isso cresce onde os dois grupos são grandes.
+
+Nove municípios da RM não têm bairros no Censo: Magé, Queimados, Itaguaí, Seropédica, Paracambi, Guapimirim, Maricá, Petrópolis e Rio Bonito.
+
+```{r globo-fig}
+knitr::include_graphics(save_fig(
+  fig_local_ranking_D(pd, codes = pd$munic |> filter(name_metro == "RM Rio de Janeiro") |> pull(code_muni),
+                      highlight = c("Rio de Janeiro", "Niterói"),
+                      title = "No Grande Rio, a capital e Niterói são os municípios mais segregados",
+                      subtitle = "Índice de Dissimilaridade (D) nos municípios da RM do Rio de Janeiro."),
+  "rm_rio_ranking_D", 8, 7, out_dir = dir_globo))
+```
+
+```{r globo-tabs}
+kable_mds(globo$`Tabela 1 brancos vs RM`, "Tabela 1 — Os bairros mais brancos do Grande Rio, em relação à RM")
+kable_mds(globo$`Tabela 2 negros vs RM`, "Tabela 2 — Os bairros mais negros do Grande Rio, em relação à RM")
+kable_mds(globo$`Tabela 3 brancos Rio`, "Tabela 3 — Os bairros mais brancos do Rio de Janeiro, em relação à cidade")
+kable_mds(globo$`Tabela 4 negros Rio`, "Tabela 4 — Os bairros mais negros do Rio de Janeiro, em relação à cidade")
+```
+
+**Vila Isabel (pergunta de Geraldo).** Este é um caso de segregação dentro do próprio bairro. Vila Isabel tem 60% de brancos, mas 26 setores, com cerca de 12 mil pessoas, na área do Morro dos Macacos, têm em média 77% de negros, contra 32% no restante do bairro. O cálculo considera setores com 60% ou mais de negros e pelo menos 100 moradores.
+
+```{r globo-vila}
+globo$`Vila Isabel` |>
+  mutate(pop = format(pop, big.mark = "."), across(c(pct_negros, pct_brancos), pct_br)) |>
+  rename(Grupo = grupo, Setores = n_setores, `População` = pop, `% negros` = pct_negros, `% brancos` = pct_brancos) |>
+  kable_mds("Vila Isabel: setores com 60% ou mais de negros e o restante do bairro")
+```
+
+# Enclaves brancos: Nova Lima e Vitória
+
+```{r enclaves}
+dir_enc <- comms_dir("enclaves_brancos")
+
+# Tract geometry is only needed to locate the Nova Lima enclave (lon/lat of a
+# point inside each tract). It is large, so it is off by default.
+tracts_sf <- NULL
+# tracts_sf <- read_gold("muni", totals = FALSE, with_geometry = TRUE) |>
+#   filter(code_muni %in% CODE[c("nova_lima", "vitoria")])
+
+enc <- list(
+  `Nova Lima` = top_tracts(prepare_tracts(tracts, codes = CODE[["nova_lima"]]), CODE[["nova_lima"]],
+                           n = 10, tracts_sf = tracts_sf),
+  `Vitória` = top_tracts(tr_cap, CODE[["vitoria"]], n = 10, tracts_sf = tracts_sf)
+)
+save_tables_xlsx(enc, "enclaves_brancos", out_dir = dir_enc)
+```
+
+**Mensagem.** Em Nova Lima, a cidade mais segregada entre as que têm 100 mil habitantes ou mais (D = 0,383), os setores mais brancos, com 88% a 91% de brancos, ficam em Vila da Serra e no Vale do Sereno, vizinhos ao Belvedere, em Belo Horizonte. Como Nova Lima não tem bairros no Censo, os setores são localizados por um ponto dentro de cada um. Em Vitória, os setores mais brancos, com 85% a 89% de brancos, ficam na Praia do Canto e na Mata da Praia.
+
+```{r enclaves-out}
+knitr::include_graphics(save_panorama_fig(pd, "16_caso_condominios", out_dir = dir_enc))
+knitr::include_graphics(save_panorama_fig(pd, "17_caso_morro_asfalto", out_dir = dir_enc))
+fmt_tracts <- \(x) mutate(x, across(c(percent_branca, percent_preta_ou_parda), pct_br))
+kable_mds(fmt_tracts(enc$`Nova Lima`), "Nova Lima: os 10 setores mais brancos")
+kable_mds(fmt_tracts(enc$`Vitória`), "Vitória: os 10 setores mais brancos")
+```
+
+# Vitória (ES): os 5 bairros mais brancos e os 5 mais negros
+
+```{r vix}
+dir_vix <- comms_dir("vitoria")
+areas_vix <- filter(areas_cap, code_muni == CODE[["vitoria"]])
+vix <- list(
+  `Vitória` = place_profile(pd, "Vitória", "ES"),
+  `5 mais brancos` = table_area_extremes(areas_vix, "branca", n = 5, min_pop = 2000),
+  `5 mais negros` = table_area_extremes(areas_vix, "negra", n = 5, min_pop = 2000)
+)
+save_tables_xlsx(vix, "vitoria_top5", out_dir = dir_vix)
+```
+
+O formato é o mesmo usado para o G1 e para O Globo, mas com corte de 2 mil moradores: os bairros de Vitória são pequenos, e com 5 mil sobrariam poucos.
+
+```{r vix-out}
+knitr::include_graphics(save_fig(
+  fig_area_extremes(area_extremes(areas_vix, "branca", n = 5, min_pop = 2000), "branca", show_city = FALSE,
+                    title = "Em Vitória, os bairros mais brancos ficam na orla nobre",
+                    subtitle = "Os 5 bairros de Vitória (2 mil moradores ou mais) com maior diferença entre a proporção de brancos no bairro e na cidade."),
+  "vitoria_top5_brancos", 8, 3.6, out_dir = dir_vix))
+knitr::include_graphics(save_fig(
+  fig_area_extremes(area_extremes(areas_vix, "negra", n = 5, min_pop = 2000), "negra", show_city = FALSE,
+                    title = "Em Vitória, os bairros mais negros ficam nos morros",
+                    subtitle = "Os 5 bairros de Vitória (2 mil moradores ou mais) com maior diferença entre a proporção de negros no bairro e na cidade."),
+  "vitoria_top5_negros", 8, 3.6, out_dir = dir_vix))
+kable_mds(vix$`5 mais brancos`, "Vitória: os 5 bairros mais brancos em relação à cidade")
+kable_mds(vix$`5 mais negros`, "Vitória: os 5 bairros mais negros em relação à cidade")
+```
+
+# Boa Vista (RR)
+
+```{r bv}
+dir_bv <- comms_dir("boa_vista")
+areas_bv <- filter(areas_cap, code_muni == CODE[["boa_vista"]])
+bv <- list(
+  `Boa Vista` = place_profile(pd, "Boa Vista", "RR"),
+  `Mais brancos (5 mil+)` = table_area_extremes(areas_bv, "branca", n = 5, min_pop = 5000),
+  `Mais negros (5 mil+)` = table_area_extremes(areas_bv, "negra", n = 5, min_pop = 5000),
+  `Mais brancos (2 mil+)` = table_area_extremes(areas_bv, "branca", n = 5, min_pop = 2000),
+  `Mais negros (2 mil+)` = table_area_extremes(areas_bv, "negra", n = 5, min_pop = 2000),
+  `Cobertura` = filter(area_coverage(tr_cap), code_muni == CODE[["boa_vista"]])
+)
+save_tables_xlsx(bv, "boa_vista", out_dir = dir_bv)
+```
+
+**Mensagem.** Boa Vista tem segregação baixa entre as capitais (23ª de 27 pelo D), e 7% de sua população mora em setores sem bairro. Com o corte de 5 mil moradores, o bairro mais branco é o Paraviana. O Caçari, com 4.885 moradores e 54% de brancos, só aparece com o corte de 2 mil. As duas versões estão abaixo.
+
+```{r bv-tabs}
+kable_mds(bv$`Mais brancos (5 mil+)`, "Boa Vista: bairros mais brancos (5 mil moradores ou mais)")
+kable_mds(bv$`Mais negros (5 mil+)`, "Boa Vista: bairros mais negros (5 mil moradores ou mais)")
+kable_mds(bv$`Mais brancos (2 mil+)`, "Boa Vista: bairros mais brancos (2 mil moradores ou mais)")
+kable_mds(bv$`Mais negros (2 mil+)`, "Boa Vista: bairros mais negros (2 mil moradores ou mais)")
+```
+
+# O Liberal: Americana e Santa Bárbara d'Oeste
+
+```{r lib}
+dir_lib <- comms_dir("oliberal_americana")
+local_codes <- CODE[c("americana", "sbo", "nova_odessa", "sumare", "hortolandia")]
+lib <- list(
+  `Perfis` = bind_rows(place_profile(pd, "Americana", "SP"), place_profile(pd, "Santa Bárbara d'Oeste", "SP")),
+  `Região de Americana` = table_local_ranking(pd, codes = local_codes),
+  `RM Campinas` = table_local_ranking(pd, metro = "RM Campinas")
+)
+save_tables_xlsx(lib, "oliberal_americana", out_dir = dir_lib)
+am <- lib$Perfis[1, ]; sb <- lib$Perfis[2, ]
+```
+
+**Mensagem.** As duas cidades lideram só na região de Americana, que reúne Americana, Santa Bárbara d'Oeste, Nova Odessa, Sumaré e Hortolândia.
+
+- **Na RM de Campinas**, Americana é a `r am$rank_D_metro`ª de `r am$n_metro`, e Santa Bárbara, a `r sb$rank_D_metro`ª.
+- **Entre as `r am$n_cities` cidades com 100 mil habitantes ou mais**, as duas ficam em `r am$rank_D_cities`º e `r sb$rank_D_cities`º lugar, acima da mediana (`r num_br(am$median_D_cities, 2)`), mas longe dos extremos.
+- **Composição e vizinhança:** Americana tem `r pct_br(am$pct_brancos)` de brancos. A pessoa branca típica tem `r num_br(am$branco_viz_brancos_100, 0)` vizinhos brancos a cada 100, e a pessoa negra típica, `r num_br(am$negro_viz_negros_100, 0)` vizinhos negros, acima dos `r pct_br(am$pct_negros)` da cidade.
+
+```{r lib-out}
+knitr::include_graphics(save_fig(
+  fig_local_ranking_D(pd, codes = pd$munic |> filter(name_metro == "RM Campinas") |> pull(code_muni),
+                      highlight = c("Americana", "Santa Bárbara d'Oeste"),
+                      title = "Na RM de Campinas, Americana e Santa Bárbara d'Oeste ficam no meio da tabela",
+                      subtitle = "Índice de Dissimilaridade (D) nos 20 municípios da RM de Campinas."),
+  "rm_campinas_ranking_D", 8, 6.2, out_dir = dir_lib))
+knitr::include_graphics(save_fig(
+  fig_place_neighbourhood(pd, c("Americana (SP)", "Santa Bárbara d'Oeste (SP)"),
+                          title = "Em Americana, a pessoa branca típica tem 73 vizinhos brancos a cada 100",
+                          subtitle = "Composição da cidade e vizinhança típica de negros e brancos em Americana e Santa Bárbara d'Oeste."),
+  "americana_sbo_vizinhanca", 10, 3.9, out_dir = dir_lib))
+kable_mds(lib$`Região de Americana`, "Região de Americana: ranking de D")
+kable_mds(lib$`RM Campinas`, "RM de Campinas: ranking de D")
+```
+
+# Reprodutibilidade
+
+```{r session}
+sessionInfo()
+```

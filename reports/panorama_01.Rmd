@@ -1,0 +1,241 @@
+---
+title: "Panorama da Segregação no Censo 2022"
+subtitle: "Figuras e tabelas — versão de dezembro de 2026"
+author: "Mapa da Segregação · Afro-Cebrap"
+date: "`r format(Sys.Date(), '%d/%m/%Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    df_print: kable
+---
+
+```{r setup, include = FALSE}
+# Setup ------------------------------------------------------------------------
+
+# Report chunks show results only; set echo = TRUE to show the code as well.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      out.width = "100%", fig.align = "center")
+
+library(here)
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(forcats)
+library(stringr)
+library(ggplot2)
+library(scales)
+library(sf)
+library(ggtext)
+library(patchwork)
+library(readr)
+library(ggrepel)
+
+# All functions live in src/utils/utils_panorama.R.
+source(here("src", "utils", "utils_panorama.R"))
+
+# Settings for this report: every figure and table goes to outputs/panorama_01.
+# Indicators are the "Total" rows (2022) of the segregbr gold table,
+# data/3_gold/sf_segregation_indices_all_years.parquet (see mds_config()).
+options(mds.config = list(out_dir = here("outputs", "panorama_01")))
+OUT_DIR <- mds_config()$out_dir
+
+# Default theme and fonts for every plot.
+apply_visual_identity()
+```
+
+```{r data}
+# Data -------------------------------------------------------------------------
+
+# One list with every derived object used by the figures and tables.
+pd <- build_panorama_data()
+
+# Numbers quoted in the text below.
+nat <- pd$national
+```
+
+# Sobre este relatório
+
+Este relatório gera todas as figuras e tabelas do *Panorama da Segregação no Censo 2022* a partir dos indicadores municipais e metropolitanos do `segregbr`. Cada figura é salva em `outputs/panorama_01` como PNG (`r mds_config()$png_dpi` dpi) e SVG, e cada tabela como CSV.
+
+Indicadores usados: o **Índice de Dissimilaridade (D)**, multigrupo, com cinco grupos (brancos, pretos, pardos, amarelos e indígenas), em todos os rankings; o **índice de Theil (H)** na decomposição das regiões metropolitanas; e a **Razão de Variância (V)**, a diferença entre a proporção de vizinhos negros da pessoa negra típica e a da pessoa branca típica.
+
+# Brasil
+
+No Brasil, `r pct_br(nat$pct_negros)` da população é negra. A cada 100 vizinhos, a pessoa negra típica tem `r fmt_per100(nat$iso_pp)` vizinhos negros, e a pessoa branca típica, `r fmt_per100(nat$exp_br_pp)`. A diferença, `r fmt_per100(nat$V)` pontos, é a Razão de Variância nacional (V = `r fmt_index(nat$V)`).
+
+```{r fig-01}
+knitr::include_graphics(save_panorama_fig(pd, "01_br_mapa_vizinhanca"))
+```
+
+```{r fig-02}
+knitr::include_graphics(save_panorama_fig(pd, "02_br_vizinhanca"))
+```
+
+## Decomposição do V nacional
+
+```{r fig-03}
+knitr::include_graphics(save_panorama_fig(pd, "03_br_decomposicao_V"))
+```
+
+```{r tab-v-decomposition}
+table_v_decomposition(pd) |>
+  save_table("tabela_decomposicao_V_Brasil", out_dir = OUT_DIR) |>
+  kable_mds("Decomposição da Razão de Variância nacional por escala geográfica")
+```
+
+O exercício de "embaralhar" as pessoas mostra o mesmo resultado de outro modo: se elas fossem distribuídas ao acaso dentro de cada município, ainda sobrariam `r num_br(100 * pd$v_muni, 1)` dos `r num_br(100 * nat$V, 1)` pontos, porque os municípios têm composições raciais muito diferentes.
+
+```{r tab-v-counterfactuals}
+v_counterfactuals(pd) |>
+  mutate(V = fmt_index(V), pontos = num_br(pontos, 1)) |>
+  rename(`Cenário` = cenario, `Pontos` = pontos) |>
+  save_table("tabela_V_embaralhamento", out_dir = OUT_DIR) |>
+  kable_mds("O que sobra do V quando as pessoas são embaralhadas dentro de cada escala")
+```
+
+## Os municípios
+
+```{r fig-04}
+knitr::include_graphics(save_panorama_fig(pd, "04_br_mapas_composicao_V"))
+```
+
+```{r fig-05}
+knitr::include_graphics(save_panorama_fig(pd, "05_br_duas_camadas"))
+```
+
+```{r tab-v-classes}
+table_v_classes(pd) |>
+  save_table("tabela_V_faixas", out_dir = OUT_DIR) |>
+  kable_mds("Municípios e população por faixa de V")
+```
+
+```{r tab-v-size}
+table_v_by_size(pd) |>
+  save_table("tabela_V_porte", out_dir = OUT_DIR) |>
+  kable_mds("V médio (ponderado pela população) por porte do município")
+```
+
+## Estados
+
+```{r tab-states}
+table_states_V(pd) |>
+  save_table("tabela_estados_V", out_dir = OUT_DIR) |>
+  kable_mds("Os 26 estados e o Distrito Federal, ordenados pela Razão de Variância (V)")
+```
+
+```{r fig-states}
+# Not in the Panorama: used in the comment on the state ranking for the press.
+knitr::include_graphics(save_fig(fig_states_V(pd), "extra_estados_V", 8, 7, out_dir = OUT_DIR))
+```
+
+# Regiões metropolitanas
+
+```{r fig-06}
+knitr::include_graphics(save_panorama_fig(pd, "06_rm_ranking_D"))
+```
+
+```{r fig-07}
+knitr::include_graphics(save_panorama_fig(pd, "07_rm_regioes_D"))
+```
+
+```{r fig-08}
+knitr::include_graphics(save_panorama_fig(pd, "08_rm_mamanguape"))
+```
+
+## Decomposição do H
+
+```{r fig-09}
+knitr::include_graphics(save_panorama_fig(pd, "09_rm_decomposicao_H"))
+```
+
+```{r tab-h-rmsp}
+table_decomposicao_H_RMSP(pd) |>
+  save_table("tabela_decomposicao_H_RMSP", out_dir = OUT_DIR) |>
+  kable_mds("Decomposição do índice de Theil (H) da RM de São Paulo")
+```
+
+## Razão de Variância
+
+```{r fig-10}
+knitr::include_graphics(save_panorama_fig(pd, "10_rm_ranking_V"))
+```
+
+```{r fig-11}
+knitr::include_graphics(save_panorama_fig(pd, "11_rm_V_escalas"))
+```
+
+```{r fig-12}
+knitr::include_graphics(save_panorama_fig(pd, "12_rm_salvador_vizinhanca"))
+```
+
+## Todas as 74 regiões metropolitanas
+
+```{r tab-74}
+table_74_rms(pd) |>
+  save_table("tabela_74_RMs", out_dir = OUT_DIR) |>
+  kable_mds("As 74 regiões metropolitanas, ordenadas pelo índice de Dissimilaridade (D)")
+```
+
+# Cidades
+
+```{r fig-13}
+knitr::include_graphics(save_panorama_fig(pd, "13_mun_hist_D"))
+```
+
+## Capitais
+
+```{r fig-14}
+knitr::include_graphics(save_panorama_fig(pd, "14_cap_ranking_D"))
+```
+
+```{r tab-capitals-D}
+table_capitals(pd, "D") |>
+  save_table("tabela_capitais_D", out_dir = OUT_DIR) |>
+  kable_mds("Todas as 27 capitais, ordenadas pelo índice de Dissimilaridade (D)")
+```
+
+```{r tab-capitals-V}
+table_capitals(pd, "V") |>
+  save_table("tabela_capitais_V", out_dir = OUT_DIR) |>
+  kable_mds("Todas as 27 capitais, ordenadas pela Razão de Variância (V)")
+```
+
+## Municípios com 100 mil habitantes ou mais
+
+```{r fig-15}
+knitr::include_graphics(save_panorama_fig(pd, "15_mun_ranking_D"))
+```
+
+```{r tab-cities-top}
+table_cities_extremes(pd, 10, "top") |>
+  save_table("tabela_municipios_10_mais_D", out_dir = OUT_DIR) |>
+  kable_mds("Os 10 municípios mais segregados (D), entre os que têm 100 mil habitantes ou mais")
+```
+
+```{r tab-cities-bottom}
+table_cities_extremes(pd, 10, "bottom") |>
+  save_table("tabela_municipios_10_menos_D", out_dir = OUT_DIR) |>
+  kable_mds("Os 10 municípios menos segregados (D), entre os que têm 100 mil habitantes ou mais")
+```
+
+## Casos
+
+```{r fig-16}
+knitr::include_graphics(save_panorama_fig(pd, "16_caso_condominios"))
+```
+
+```{r fig-17}
+knitr::include_graphics(save_panorama_fig(pd, "17_caso_morro_asfalto"))
+```
+
+```{r fig-18}
+knitr::include_graphics(save_panorama_fig(pd, "18_caso_rmbh_entorno"))
+```
+
+# Reprodutibilidade
+
+```{r session}
+sessionInfo()
+```
